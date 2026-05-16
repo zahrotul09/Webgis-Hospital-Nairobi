@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Persebaran Rumah Sakit – Nairobi, Kenya</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <style>
+    :root {
+      --bg: #f0f4f8;
+      --header-bg: #1a3a5c;
+      --panel-bg: #ffffff;
+      --panel-border: #e2e8f0;
+      --text: #1a202c;
+      --text-muted: #718096;
+      --accent: #e74c3c;
+      --accent2: #2563eb;
+      --shadow: 0 4px 16px rgba(0,0,0,0.12);
+      --input-bg: #f7fafc;
+      --input-border: #cbd5e0;
+      --stat-bg: #edf2f7;
+    }
+    [data-theme="dark"] {
+      --bg: #0f172a;
+      --header-bg: #0f172a;
+      --panel-bg: #1e293b;
+      --panel-border: #334155;
+      --text: #e2e8f0;
+      --text-muted: #94a3b8;
+      --accent: #f87171;
+      --accent2: #60a5fa;
+      --shadow: 0 4px 16px rgba(0,0,0,0.4);
+      --input-bg: #0f172a;
+      --input-border: #334155;
+      --stat-bg: #0f172a;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; width: 100%; font-family: 'Segoe UI', Arial, sans-serif; }
+    body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: var(--bg); color: var(--text); transition: background 0.3s, color 0.3s; }
+
+    /* ── HEADER ── */
+    #header {
+      background: var(--header-bg);
+      color: white;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      height: 56px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+      gap: 16px;
+    }
+    .header-title h1 { font-size: 15px; font-weight: 700; white-space: nowrap; }
+    .header-title p  { font-size: 10px; opacity: 0.65; margin-top: 1px; }
+
+    /* Search bar in header */
+    .header-search {
+      flex: 1;
+      max-width: 320px;
+      position: relative;
+    }
+    .header-search input {
+      width: 100%;
+      padding: 7px 14px 7px 36px;
+      border-radius: 20px;
+      border: none;
+      background: rgba(255,255,255,0.15);
+      color: white;
+      font-size: 13px;
+      outline: none;
+      transition: background 0.2s;
+    }
+    .header-search input::placeholder { color: rgba(255,255,255,0.55); }
+    .header-search input:focus { background: rgba(255,255,255,0.25); }
+    .header-search .search-icon {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      opacity: 0.6;
+      font-size: 14px;
+    }
+    #search-results {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0; right: 0;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      z-index: 9999;
+      max-height: 220px;
+      overflow-y: auto;
+      display: none;
+    }
+    .search-item {
+      padding: 9px 14px;
+      font-size: 12px;
+      color: var(--text);
+      cursor: pointer;
+      border-bottom: 1px solid var(--panel-border);
+      transition: background 0.15s;
+    }
+    .search-item:last-child { border-bottom: none; }
+    .search-item:hover { background: var(--stat-bg); }
+    .search-item strong { color: var(--accent); font-size: 13px; display: block; }
+
+    .header-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+
+    .count-badge {
+      background: var(--accent);
+      color: white;
+      border-radius: 20px;
+      padding: 5px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    /* Dark/Light toggle */
+    .theme-btn {
+      background: rgba(255,255,255,0.15);
+      border: none;
+      color: white;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.2s;
+      white-space: nowrap;
+    }
+    .theme-btn:hover { background: rgba(255,255,255,0.25); }
+
+    /* ── MAP CONTAINER ── */
+    #map-container { position: relative; flex: 1; width: 100%; min-height: 0; }
+    #map { position: absolute; top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; }
+
+    /* ── SIDE PANEL ── */
+    #side-panel {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      width: 220px;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel-card {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      box-shadow: var(--shadow);
+      transition: background 0.3s, border-color 0.3s;
+    }
+
+    .panel-card h4 {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--panel-border);
+      padding-bottom: 6px;
+    }
+
+    /* Stats */
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .stat-item {
+      background: var(--stat-bg);
+      border-radius: 7px;
+      padding: 8px;
+      text-align: center;
+    }
+    .stat-num { font-size: 20px; font-weight: 800; color: var(--accent); line-height: 1; }
+    .stat-lbl { font-size: 9px; color: var(--text-muted); margin-top: 3px; text-transform: uppercase; letter-spacing: 0.05em; }
+
+    /* Layer toggle */
+    .layer-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text);
+      cursor: pointer;
+      padding: 3px 0;
+    }
+    .layer-item input[type="checkbox"] { accent-color: var(--accent); width: 14px; height: 14px; cursor: pointer; }
+    .dot-red { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid white; box-shadow: 0 0 0 1px var(--accent); flex-shrink: 0; }
+
+    /* Opacity slider */
+    .opacity-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+    .opacity-row label { font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
+    .opacity-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      height: 4px;
+      cursor: pointer;
+    }
+    .opacity-val { font-size: 11px; color: var(--text); font-weight: 600; width: 30px; text-align: right; }
+
+    /* Filter */
+    .filter-select {
+      width: 100%;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--input-border);
+      background: var(--input-bg);
+      color: var(--text);
+      font-size: 12px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    /* Map controls (right side) */
+    #map-controls {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .ctrl-btn {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 16px;
+      box-shadow: var(--shadow);
+      color: var(--text);
+      transition: background 0.15s, color 0.15s;
+    }
+    .ctrl-btn:hover { background: var(--accent); color: white; border-color: var(--accent); }
+
+    /* ── LEGEND ── */
+    #legend {
+      position: absolute;
+      bottom: 28px;
+      left: 10px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      z-index: 1000;
+      box-shadow: var(--shadow);
+    }
+    #legend h4 { font-size: 10px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--text-muted); margin-bottom: 8px; }
+    .legend-row { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text); margin-bottom: 3px; }
+    .legend-note { font-size: 9px; color: var(--text-muted); margin-top: 6px; }
+
+    /* ── POPUP ── */
+    .leaflet-popup-content-wrapper {
+      border-radius: 10px !important;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.15) !important;
+      padding: 0 !important;
+      overflow: hidden;
+    }
+    .leaflet-popup-content { margin: 0 !important; }
+
+    .popup-header {
+      background: #1a3a5c;
+      color: white;
+      padding: 10px 14px;
+    }
+    .popup-header h3 { font-size: 13px; font-weight: 700; line-height: 1.3; }
+    .popup-body { padding: 10px 14px; }
+    .popup-row {
+      display: flex;
+      gap: 6px;
+      font-size: 11px;
+      margin-bottom: 5px;
+      align-items: flex-start;
+    }
+    .popup-label {
+      background: #1a3a5c;
+      color: white;
+      border-radius: 3px;
+      padding: 1px 5px;
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .popup-val { color: #333; font-size: 12px; }
+
+    /* ── LOADING ── */
+    #loading {
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0.95);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      gap: 14px;
+    }
+    #loading p { font-size: 14px; color: #555; }
+    .spinner { width: 42px; height: 42px; border: 4px solid #ddd; border-top-color: #e74c3c; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Dark mode leaflet */
+    [data-theme="dark"] .leaflet-tile { filter: invert(1) hue-rotate(180deg); }
+    [data-theme="dark"] .leaflet-container { background: #0f172a; }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div id="header">
+  <div class="header-title">
+    <h1>🏥 Persebaran Rumah Sakit – Kota Nairobi, Kenya</h1>
+    <p>OpenStreetMap (HOT Export, 2026) · Zahrotul Mu'minati · Kapita Selekta SI – Universitas Bakrie</p>
+  </div>
+
+  <div class="header-search">
+    <span class="search-icon">🔍</span>
+    <input type="text" id="search-input" placeholder="Cari nama rumah sakit..." autocomplete="off" />
+    <div id="search-results"></div>
+  </div>
+
+  <div class="header-right">
+    <div class="count-badge" id="count-badge">Memuat...</div>
+    <button class="theme-btn" id="theme-btn">🌙 Dark</button>
+  </div>
+</div>
+
+<!-- MAP -->
+<div id="map-container">
+  <div id="map"></div>
+
+  <!-- Loading -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <p>Memuat data rumah sakit Nairobi…</p>
+  </div>
+
+  <!-- Side Panel -->
+  <div id="side-panel">
+
+    <!-- Stats -->
+    <div class="panel-card">
+      <h4>📊 Statistik Data</h4>
+      <div class="stats-grid">
+        <div class="stat-item">
+          <div class="stat-num" id="stat-total">–</div>
+          <div class="stat-lbl">Total RS</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-num" id="stat-visible">–</div>
+          <div class="stat-lbl">Tampil</div>
+        </div>
+        <div class="stat-item" style="grid-column:span 2">
+          <div class="stat-num" id="stat-area" style="font-size:13px">Nairobi</div>
+          <div class="stat-lbl">Wilayah Studi</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Layer Toggle + Opacity -->
+    <div class="panel-card">
+      <h4>🗂 Layer</h4>
+      <label class="layer-item">
+        <input type="checkbox" id="toggle-rs" checked />
+        <div class="dot-red"></div>
+        Rumah Sakit
+      </label>
+      <div class="opacity-row">
+        <label>Opacity</label>
+        <input type="range" id="opacity-slider" min="10" max="100" value="85" />
+        <span class="opacity-val" id="opacity-val">85%</span>
+      </div>
+    </div>
+
+    <!-- Filter -->
+    <div class="panel-card">
+      <h4>🔎 Filter Data</h4>
+      <select class="filter-select" id="filter-select">
+        <option value="all">Semua Rumah Sakit</option>
+        <option value="named">Hanya yang Bernama</option>
+        <option value="phone">Punya Nomor Telepon</option>
+        <option value="address">Punya Alamat</option>
+      </select>
+    </div>
+
+  </div>
+
+  <!-- Map Controls (kanan) -->
+  <div id="map-controls">
+    <button class="ctrl-btn" id="btn-zoom-in"  title="Zoom In">+</button>
+    <button class="ctrl-btn" id="btn-zoom-out" title="Zoom Out">−</button>
+    <button class="ctrl-btn" id="btn-reset"    title="Reset View">⌖</button>
+  </div>
+
+  <!-- Legend -->
+  <div id="legend">
+    <h4>Legenda</h4>
+    <div class="legend-row">
+      <div class="dot-red"></div>
+      <span>Rumah Sakit (hospital)</span>
+    </div>
+    <div class="legend-note">Klik titik untuk detail · Hover untuk highlight</div>
+  </div>
+
+</div><!-- end map-container -->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+  // ── STATE ──
+  let allFeatures   = [];
+  let currentOpacity = 0.85;
+  let isDark         = false;
+  let initialBounds  = null;
+  let geoLayer       = null;
+  const rsLayer      = L.layerGroup();
+
+  // ── MAP INIT ──
+  const map = L.map('map', { center: [-1.2921, 36.8219], zoom: 11, zoomControl: false });
+
+  const tileLight = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom: 19
+  });
+
+  tileLight.addTo(map);
+  rsLayer.addTo(map);
+
+  // ── RENDER LAYER ──
+  function renderLayer(features) {
+    rsLayer.clearLayers();
+
+    geoLayer = L.geoJSON({ type: 'FeatureCollection', features }, {
+      pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
+        radius: 7,
+        fillColor: '#e74c3c',
+        color: '#ffffff',
+        weight: 2,
+        opacity: 1,
+        fillOpacity: currentOpacity
+      }),
+      onEachFeature: (feature, layer) => {
+        const p      = feature.properties || {};
+        const name   = p.name    || p.NAME    || '(Nama tidak tersedia)';
+        const jenis  = p.amenity || 'hospital';
+        const alamat = p['addr:street'] || p['addr:full'] || p.address || '-';
+        const phone  = p.phone   || p['contact:phone'] || '-';
+        const web    = p.website || p['contact:website'] || null;
+
+        let html = `
+          <div class="popup-header"><h3>${name}</h3></div>
+          <div class="popup-body">
+            <div class="popup-row"><span class="popup-label">Jenis</span><span class="popup-val">${jenis}</span></div>
+            <div class="popup-row"><span class="popup-label">Alamat</span><span class="popup-val">${alamat}</span></div>
+            <div class="popup-row"><span class="popup-label">Telepon</span><span class="popup-val">${phone}</span></div>
+            ${web ? `<div class="popup-row"><span class="popup-label">Web</span><span class="popup-val"><a href="${web}" target="_blank" style="color:#1a3a5c">Buka ↗</a></span></div>` : ''}
+          </div>`;
+
+        layer.bindPopup(html, { maxWidth: 280 });
+        layer.on('mouseover', function () { this.setStyle({ radius: 10, fillOpacity: 1 }); });
+        layer.on('mouseout',  function () { this.setStyle({ radius: 7, fillOpacity: currentOpacity }); });
+        layer.on('click',     function () { this.openPopup(); });
+      }
+    });
+
+    geoLayer.addTo(rsLayer);
+    document.getElementById('stat-visible').textContent = features.length;
+  }
+
+  // ── LOAD DATA ──
+  fetch('./data/Nairobi_Health_Facilities.geojson')
+    .then(res => {
+      if (!res.ok) throw new Error('File GeoJSON tidak ditemukan di folder data/');
+      return res.json();
+    })
+    .then(data => {
+      allFeatures = data.features.filter(f => f.properties && f.properties.amenity === 'hospital');
+
+      document.getElementById('count-badge').textContent  = allFeatures.length + ' Rumah Sakit';
+      document.getElementById('stat-total').textContent   = allFeatures.length;
+      document.getElementById('stat-visible').textContent = allFeatures.length;
+
+      renderLayer(allFeatures);
+
+      if (allFeatures.length > 0) {
+        initialBounds = geoLayer.getBounds();
+        map.fitBounds(initialBounds, { padding: [50, 50] });
+      }
+
+      document.getElementById('loading').style.display = 'none';
+    })
+    .catch(err => {
+      document.getElementById('loading').innerHTML = `
+        <p style="color:#e74c3c;font-size:15px;font-weight:700">⚠ Gagal memuat data</p>
+        <p style="color:#666;font-size:12px;margin-top:8px;text-align:center;line-height:2">
+          ${err.message}<br>
+          Struktur folder yang benar:<br>
+          <code>Webgis-Nairobi/index.html</code><br>
+          <code>Webgis-Nairobi/data/Nairobi_Health_Facilities.geojson</code><br><br>
+          Jalankan lewat <b>Live Server</b>
+        </p>`;
+    });
+
+  // ── LAYER TOGGLE ──
+  document.getElementById('toggle-rs').addEventListener('change', function () {
+    this.checked ? map.addLayer(rsLayer) : map.removeLayer(rsLayer);
+  });
+
+  // ── OPACITY SLIDER ──
+  document.getElementById('opacity-slider').addEventListener('input', function () {
+    currentOpacity = this.value / 100;
+    document.getElementById('opacity-val').textContent = this.value + '%';
+    rsLayer.eachLayer(layer => {
+      if (layer.setStyle) layer.setStyle({ fillOpacity: currentOpacity });
+    });
+  });
+
+  // ── FILTER ──
+  document.getElementById('filter-select').addEventListener('change', function () {
+    const val = this.value;
+    let filtered = allFeatures;
+
+    if (val === 'named')   filtered = allFeatures.filter(f => f.properties.name && f.properties.name.trim() !== '');
+    if (val === 'phone')   filtered = allFeatures.filter(f => f.properties.phone || f.properties['contact:phone']);
+    if (val === 'address') filtered = allFeatures.filter(f => f.properties['addr:street'] || f.properties['addr:full'] || f.properties.address);
+
+    renderLayer(filtered);
+    document.getElementById('stat-visible').textContent = filtered.length;
+  });
+
+  // ── SEARCH ──
+  const searchInput   = document.getElementById('search-input');
+  const searchResults = document.getElementById('search-results');
+
+  searchInput.addEventListener('input', function () {
+    const q = this.value.trim().toLowerCase();
+    searchResults.innerHTML = '';
+
+    if (q.length < 2) { searchResults.style.display = 'none'; return; }
+
+    const matches = allFeatures.filter(f => {
+      const name = (f.properties.name || '').toLowerCase();
+      return name.includes(q);
+    }).slice(0, 8);
+
+    if (matches.length === 0) {
+      searchResults.innerHTML = '<div class="search-item" style="color:#999">Tidak ditemukan</div>';
+      searchResults.style.display = 'block';
+      return;
+    }
+
+    matches.forEach(f => {
+      const name  = f.properties.name || '(Tanpa nama)';
+      const addr  = f.properties['addr:street'] || f.properties.address || '';
+      const div   = document.createElement('div');
+      div.className = 'search-item';
+      div.innerHTML = `<strong>${name}</strong>${addr ? addr : ''}`;
+      div.addEventListener('click', () => {
+        const coords = f.geometry.coordinates;
+        map.setView([coords[1], coords[0]], 15);
+        searchResults.style.display = 'none';
+        searchInput.value = name;
+      });
+      searchResults.appendChild(div);
+    });
+
+    searchResults.style.display = 'block';
+  });
+
+  document.addEventListener('click', e => {
+    if (!searchInput.contains(e.target) && !searchResults.contains(e.target)) {
+      searchResults.style.display = 'none';
+    }
+  });
+
+  // ── ZOOM CONTROLS ──
+  document.getElementById('btn-zoom-in').addEventListener('click',  () => map.zoomIn());
+  document.getElementById('btn-zoom-out').addEventListener('click', () => map.zoomOut());
+
+  // ── RESET VIEW ──
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    if (initialBounds) map.fitBounds(initialBounds, { padding: [50, 50] });
+  });
+
+  // ── DARK / LIGHT MODE ──
+  document.getElementById('theme-btn').addEventListener('click', function () {
+    isDark = !isDark;
+    document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    this.textContent = isDark ? '☀️ Light' : '🌙 Dark';
+  });
+</script>
+</body>
+</html>
